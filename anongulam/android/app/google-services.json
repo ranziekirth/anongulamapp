@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "741271836206",
+    "project_id": "anongulamapp",
+    "storage_bucket": "anongulamapp.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:741271836206:android:908c2a3f87d212b7bd31bf",
+        "android_client_info": {
+          "package_name": "com.company.anongulam"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBafZnnzxGuvVa1GPONc5X_X6CfuAEcisQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:741271836206:android:ed0b975942d25c66bd31bf",
+        "android_client_info": {
+          "package_name": "com.example.anongulam"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBafZnnzxGuvVa1GPONc5X_X6CfuAEcisQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
