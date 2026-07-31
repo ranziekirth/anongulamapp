@@ -1,44 +1,44 @@
 import 'package:flutter/material.dart';
 
 class AppTheme {
-  // ── Pink Color Palette ──────────────────────────────────────────
-  static const Color primary       = Color(0xFFE8336D); // Medium hot pink
-  static const Color primaryLight  = Color(0xFFFF6B9D);
-  static const Color primaryDark   = Color(0xFFC01F55);
-  static const Color primaryPale   = Color(0xFFFCF0F4);
-  static const Color accentPink    = Color(0xFFFFB3CC);
-  static const Color pinkGlow      = Color(0xFFFF4D8D);
+  // ── Warm "Sizzling Orange" Palette ──────────────────────────────
+  // Appetite-stimulating warm tones — the color language of food:
+  // tomato-orange primary, cream backgrounds, golden star accents.
+  static const Color primary       = Color(0xFFE64A19); // Sizzling tomato-orange
+  static const Color primaryLight  = Color(0xFFFF8A50);
+  static const Color primaryDark   = Color(0xFFC0390B);
+  static const Color primaryPale   = Color(0xFFFFF6F0); // Warm cream background
+  static const Color accentSoft    = Color(0xFFFFC9AB); // Soft peach borders
+  static const Color primaryGlow   = Color(0xFFFF7A3D);
 
   // ── Text Colors ─────────────────────────────────────────────────
-  static const Color textDark      = Color(0xFF2A1520);
-  static const Color textMedium    = Color(0xFF6B4455);
-  static const Color textLight     = Color(0xFF9E7588);
+  static const Color textDark      = Color(0xFF2C1810); // Warm espresso
+  static const Color textMedium    = Color(0xFF6B4A3A);
+  static const Color textLight     = Color(0xFFA08373);
 
   // ── UI Colors ───────────────────────────────────────────────────
   static const Color white         = Colors.white;
-  static const Color chipBg        = Color(0xFFFFE4EF);
-  static const Color divider       = Color(0xFFFFD6E4);
-  static const Color starColor     = Color(0xFFFFB300);
-  static const Color greenMatch    = Color(0xFF2ECC71);
-  static const Color cardShadow    = Color(0x1FE8336D);
+  static const Color chipBg        = Color(0xFFFFE9DB);
+  static const Color divider       = Color(0xFFFFD9C4);
+  static const Color cardShadow    = Color(0x1FE64A19);
+
+  // ── Shape ───────────────────────────────────────────────────────
+  // One radius for every button in the app. Softly rounded rather than a full
+  // pill — it sits closer to the 12–16 radius the cards and inputs already
+  // use, so a button no longer looks like a different design language.
+  static const double buttonRadius = 14;
 
   // ── Gradients ───────────────────────────────────────────────────
   static const LinearGradient heroGradient = LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
-    colors: [Color(0xFFE8336D), Color(0xFFC01F55), Color(0xFF8B0D3A)],
+    colors: [Color(0xFFE64A19), Color(0xFFC0390B), Color(0xFF7E2508)],
   );
 
   static const LinearGradient splashGradient = LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
-    colors: [Color(0xFFFF6B9D), Color(0xFFE8336D), Color(0xFF8B0D3A)],
-  );
-
-  static const LinearGradient cardGradient = LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [Color(0xFFE8336D), Color(0xFFFF6B9D)],
+    colors: [Color(0xFFFF8A50), Color(0xFFE64A19), Color(0xFF7E2508)],
   );
 
   // ── Theme ───────────────────────────────────────────────────────
@@ -50,7 +50,6 @@ class AppTheme {
       primary: primary,
       secondary: primaryLight,
       surface: white,
-      background: primaryPale,
     ),
     scaffoldBackgroundColor: primaryPale,
 
@@ -76,7 +75,7 @@ class AppTheme {
         elevation: 4,
         shadowColor: primary.withOpacity(0.45),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(30),
+          borderRadius: BorderRadius.circular(buttonRadius),
         ),
         padding:
         const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
@@ -93,7 +92,7 @@ class AppTheme {
         foregroundColor: primary,
         side: const BorderSide(color: primary, width: 2),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(30),
+          borderRadius: BorderRadius.circular(buttonRadius),
         ),
         padding:
         const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
@@ -112,7 +111,7 @@ class AppTheme {
     bottomNavigationBarTheme: const BottomNavigationBarThemeData(
       backgroundColor: white,
       selectedItemColor: primary,
-      unselectedItemColor: Color(0xFF9E7588),
+      unselectedItemColor: Color(0xFFA08373),
       type: BottomNavigationBarType.fixed,
       elevation: 16,
       selectedLabelStyle:
@@ -159,6 +158,37 @@ class AppTheme {
         borderRadius: BorderRadius.circular(12),
         borderSide: const BorderSide(color: primary, width: 2),
       ),
+    ),
+
+    snackBarTheme: SnackBarThemeData(
+      backgroundColor: textDark,
+      contentTextStyle: const TextStyle(
+        color: white,
+        fontSize: 13,
+        fontWeight: FontWeight.w600,
+      ),
+      behavior: SnackBarBehavior.floating,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+      ),
+    ),
+
+    dialogTheme: DialogThemeData(
+      backgroundColor: white,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+      ),
+    ),
+
+    floatingActionButtonTheme: const FloatingActionButtonThemeData(
+      backgroundColor: primary,
+      foregroundColor: white,
+      elevation: 6,
+    ),
+
+    progressIndicatorTheme: const ProgressIndicatorThemeData(
+      color: primary,
     ),
   );
 }

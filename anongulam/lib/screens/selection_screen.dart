@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
-import '../data/dummy_data.dart';
-import '../models/dish_model.dart';
+import '../data/categories.dart';
+import '../data/dish_store.dart';
+import '../data/match_engine.dart';
+import '../data/recommendation_log.dart';
 import 'results_screen.dart';
 
 class SelectionScreen extends StatefulWidget {
@@ -16,18 +18,27 @@ class SelectionScreen extends StatefulWidget {
 
 class _SelectionScreenState extends State<SelectionScreen>
     with SingleTickerProviderStateMixin {
-  final Set<String> _selectedIngredients = {};
-  final Set<String> _selectedDishTypes = {};
-  final Set<String> _selectedFlavors = {};
+  /// What the user picked, per category. One map rather than four parallel
+  /// sets, so a section can be built and toggled generically.
+  final Map<PreferenceCategory, Set<String>> _selections = {
+    for (final category in PreferenceCategory.values) category: <String>{},
+  };
+
+  /// Categories the user marked as must-haves.
+  final Set<PreferenceCategory> _hard = {};
 
   late AnimationController _animController;
   late Animation<double> _fadeAnim;
+
+  Set<String> _selectedIn(PreferenceCategory category) =>
+      _selections[category]!;
 
   @override
   void initState() {
     super.initState();
     if (widget.preselectedIngredient != null) {
-      _selectedIngredients.add(widget.preselectedIngredient!);
+      _selectedIn(PreferenceCategory.ingredient)
+          .add(widget.preselectedIngredient!);
     }
 
     _animController = AnimationController(
@@ -47,26 +58,35 @@ class _SelectionScreenState extends State<SelectionScreen>
     super.dispose();
   }
 
-  bool get _canGenerate =>
-      _selectedIngredients.isNotEmpty ||
-          _selectedDishTypes.isNotEmpty ||
-          _selectedFlavors.isNotEmpty;
+  bool get _canGenerate => _selections.values.any((s) => s.isNotEmpty);
 
   void _generateRecommendations() {
-    final ranked = DummyData.rankDishes(
-      dishes: DummyData.getAllDishes(),
-      selectedIngredients: _selectedIngredients.toList(),
-      selectedDishTypes: _selectedDishTypes.toList(),
-      selectedFlavors: _selectedFlavors.toList(),
+    final prefs = Preferences(
+      ingredients: _selectedIn(PreferenceCategory.ingredient).toList(),
+      dishTypes: _selectedIn(PreferenceCategory.dishType).toList(),
+      flavors: _selectedIn(PreferenceCategory.flavor).toList(),
+      priceRanges: _selectedIn(PreferenceCategory.price).toList(),
+      hard: Set.of(_hard),
+    );
+
+    final result = MatchEngine.generate(
+      dishes: DishStore.getAllDishes(),
+      prefs: prefs,
+    );
+
+    // Returns straight away — the upload happens in the background so it
+    // can't delay the results screen.
+    final recommendationId = RecommendationLog.recommendationShown(
+      prefs: prefs,
+      result: result,
     );
 
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => ResultsScreen(
-          rankedDishes: ranked,
-          selectedIngredients: _selectedIngredients.toList(),
-          selectedDishTypes: _selectedDishTypes.toList(),
-          selectedFlavors: _selectedFlavors.toList(),
+          result: result,
+          prefs: prefs,
+          recommendationId: recommendationId,
         ),
       ),
     );
@@ -74,30 +94,42 @@ class _SelectionScreenState extends State<SelectionScreen>
 
   void _clearAll() {
     setState(() {
-      _selectedIngredients.clear();
-      _selectedDishTypes.clear();
-      _selectedFlavors.clear();
+      for (final selected in _selections.values) {
+        selected.clear();
+      }
+      _hard.clear();
     });
   }
 
   int get _totalSelected =>
-      _selectedIngredients.length +
-          _selectedDishTypes.length +
-          _selectedFlavors.length;
+      _selections.values.fold(0, (sum, s) => sum + s.length);
+
+  void _toggle(PreferenceCategory category, String item) {
+    setState(() {
+      final selected = _selectedIn(category);
+      if (selected.contains(item)) {
+        selected.remove(item);
+      } else {
+        selected.add(item);
+      }
+      // A must-have with nothing selected demands nothing, so drop the flag
+      // rather than leave it armed and invisible.
+      if (selected.isEmpty) _hard.remove(category);
+    });
+  }
+
+  void _toggleMustHave(PreferenceCategory category) {
+    setState(() {
+      if (!_hard.remove(category)) _hard.add(category);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppTheme.primaryPale,
       appBar: AppBar(
-        title: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: const [
-            Text('🔍', style: TextStyle(fontSize: 18)),
-            SizedBox(width: 8),
-            Text('Find My Ulam'),
-          ],
-        ),
+        title: const Text('Find My Ulam'),
         actions: [
           if (_totalSelected > 0)
             TextButton(
@@ -128,55 +160,43 @@ class _SelectionScreenState extends State<SelectionScreen>
                   children: [
                     _buildIntroCard(),
                     const SizedBox(height: 20),
+
+                    // Told up front rather than after they've filled the form
+                    // in and tapped through to an empty result.
+                    if (DishStore.count == 0) ...[
+                      _buildEmptyCatalogWarning(),
+                      const SizedBox(height: 20),
+                    ],
                     _buildSection(
                       stepNumber: '1',
-                      emoji: '🥩',
                       title: 'Main Ingredient',
-                      subtitle: 'What\'s your protein of choice?',
-                      items: DummyData.allIngredients,
-                      emojis: DummyData.ingredientEmojis,
-                      selected: _selectedIngredients,
-                      onTap: (item) => setState(() {
-                        if (_selectedIngredients.contains(item)) {
-                          _selectedIngredients.remove(item);
-                        } else {
-                          _selectedIngredients.add(item);
-                        }
-                      }),
+                      subtitle: 'Anong gusto mong sangkap?',
+                      items: Categories.allIngredients,
+                      category: PreferenceCategory.ingredient,
                     ),
                     const SizedBox(height: 20),
                     _buildSection(
                       stepNumber: '2',
-                      emoji: '🍳',
                       title: 'Cooking Style',
-                      subtitle: 'How do you like it cooked?',
-                      items: DummyData.allDishTypes,
-                      emojis: DummyData.dishTypeEmojis,
-                      selected: _selectedDishTypes,
-                      onTap: (item) => setState(() {
-                        if (_selectedDishTypes.contains(item)) {
-                          _selectedDishTypes.remove(item);
-                        } else {
-                          _selectedDishTypes.add(item);
-                        }
-                      }),
+                      subtitle: 'Paano mo gustong lutuin?',
+                      items: Categories.allDishTypes,
+                      category: PreferenceCategory.dishType,
                     ),
                     const SizedBox(height: 20),
                     _buildSection(
                       stepNumber: '3',
-                      emoji: '😋',
-                      title: 'Flavor Profile',
-                      subtitle: 'What taste are you craving?',
-                      items: DummyData.allFlavors,
-                      emojis: DummyData.flavorEmojis,
-                      selected: _selectedFlavors,
-                      onTap: (item) => setState(() {
-                        if (_selectedFlavors.contains(item)) {
-                          _selectedFlavors.remove(item);
-                        } else {
-                          _selectedFlavors.add(item);
-                        }
-                      }),
+                      title: 'Flavor',
+                      subtitle: 'Anong lasa ang hanap mo?',
+                      items: Categories.allFlavors,
+                      category: PreferenceCategory.flavor,
+                    ),
+                    const SizedBox(height: 20),
+                    _buildSection(
+                      stepNumber: '4',
+                      title: 'Price Range',
+                      subtitle: 'Magkano ang budget mo?',
+                      items: Categories.allPriceRanges,
+                      category: PreferenceCategory.price,
                     ),
                     const SizedBox(height: 30),
 
@@ -195,28 +215,20 @@ class _SelectionScreenState extends State<SelectionScreen>
                         style: ElevatedButton.styleFrom(
                           backgroundColor: _canGenerate
                               ? AppTheme.primary
-                              : AppTheme.accentPink,
-                          disabledBackgroundColor: AppTheme.accentPink,
+                              : AppTheme.accentSoft,
+                          disabledBackgroundColor: AppTheme.accentSoft,
                         ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            const Text('✨',
-                                style: TextStyle(fontSize: 20)),
-                            const SizedBox(width: 10),
-                            Text(
-                              _canGenerate
-                                  ? 'Find My Ulam!'
-                                  : 'Select at least one option',
-                              style: TextStyle(
-                                fontSize: 17,
-                                fontWeight: FontWeight.w700,
-                                color: _canGenerate
-                                    ? Colors.white
-                                    : Colors.white70,
-                              ),
-                            ),
-                          ],
+                        child: Text(
+                          _canGenerate
+                              ? 'Find My Ulam'
+                              : 'Select at least one option',
+                          style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                            color: _canGenerate
+                                ? Colors.white
+                                : Colors.white70,
+                          ),
                         ),
                       ),
                     ),
@@ -243,7 +255,7 @@ class _SelectionScreenState extends State<SelectionScreen>
 
   Widget _buildProgressBar() {
     final double progress = _totalSelected > 0
-        ? (_totalSelected / 6).clamp(0.0, 1.0)
+        ? (_totalSelected / 8).clamp(0.0, 1.0)
         : 0.0;
 
     return Container(
@@ -264,7 +276,7 @@ class _SelectionScreenState extends State<SelectionScreen>
                 ),
               ),
               Text(
-                _totalSelected == 0 ? 'Pick your preferences 👆' : 'Looking good! 🎯',
+                _totalSelected == 0 ? 'Pick your preferences' : 'Looking good!',
                 style: const TextStyle(
                   color: Colors.white70,
                   fontSize: 12,
@@ -306,32 +318,55 @@ class _SelectionScreenState extends State<SelectionScreen>
           ),
         ],
       ),
-      child: Row(
+      child: const Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('🍽️', style: TextStyle(fontSize: 40)),
-          const SizedBox(width: 14),
-          const Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Customize Your Ulam',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                    color: Colors.white,
-                  ),
-                ),
-                SizedBox(height: 4),
-                Text(
-                  'Select your preferences below and we\'ll rank the best dishes for you!',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: Colors.white,
-                    height: 1.4,
-                  ),
-                ),
-              ],
+          Text(
+            'Customize Your Ulam',
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+              color: Colors.white,
+            ),
+          ),
+          SizedBox(height: 4),
+          Text(
+            'Select your preferences below and we\'ll rank the best dishes for you!',
+            style: TextStyle(
+              fontSize: 12,
+              color: Colors.white,
+              height: 1.4,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Nothing to search. The form still works — preferences are worth setting
+  /// either way — but the dead end is signposted before they walk into it.
+  Widget _buildEmptyCatalogWarning() {
+    return Container(
+      padding: const EdgeInsets.all(13),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF4E0),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFEFC178), width: 1),
+      ),
+      child: const Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.info_outline_rounded, size: 18, color: Color(0xFF8A5A00)),
+          SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'No dishes have been added yet, so there is nothing to match '
+              'against right now.',
+              style: TextStyle(
+                fontSize: 12,
+                color: Color(0xFF8A5A00),
+                height: 1.4,
+              ),
             ),
           ),
         ],
@@ -341,14 +376,14 @@ class _SelectionScreenState extends State<SelectionScreen>
 
   Widget _buildSection({
     required String stepNumber,
-    required String emoji,
     required String title,
     required String subtitle,
     required List<String> items,
-    required Map<String, String> emojis,
-    required Set<String> selected,
-    required void Function(String) onTap,
+    required PreferenceCategory category,
   }) {
+    final selected = _selectedIn(category);
+    final isMustHave = _hard.contains(category);
+
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
@@ -394,31 +429,36 @@ class _SelectionScreenState extends State<SelectionScreen>
                     ),
                   ),
                 ),
-                const SizedBox(width: 10),
-                Text(emoji, style: const TextStyle(fontSize: 22)),
-                const SizedBox(width: 8),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w800,
-                        color: AppTheme.textDark,
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                          color: AppTheme.textDark,
+                        ),
                       ),
-                    ),
-                    Text(
-                      subtitle,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: AppTheme.textLight,
+                      Text(
+                        subtitle,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: AppTheme.textLight,
+                        ),
+                        overflow: TextOverflow.ellipsis,
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-                const Spacer(),
-                if (selected.isNotEmpty)
+                // Only offered once something is picked — a must-have with
+                // nothing selected would demand nothing.
+                if (selected.isNotEmpty) ...[
+                  const SizedBox(width: 8),
+                  _buildMustHaveToggle(category, isMustHave),
+                  const SizedBox(width: 8),
                   Container(
                     padding: const EdgeInsets.symmetric(
                         horizontal: 8, vertical: 3),
@@ -435,6 +475,7 @@ class _SelectionScreenState extends State<SelectionScreen>
                       ),
                     ),
                   ),
+                ],
               ],
             ),
           ),
@@ -448,11 +489,11 @@ class _SelectionScreenState extends State<SelectionScreen>
               children: items.map((item) {
                 final isSelected = selected.contains(item);
                 return GestureDetector(
-                  onTap: () => onTap(item),
+                  onTap: () => _toggle(category, item),
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 200),
                     padding: const EdgeInsets.symmetric(
-                        horizontal: 14, vertical: 10),
+                        horizontal: 16, vertical: 10),
                     decoration: BoxDecoration(
                       color: isSelected
                           ? AppTheme.primary
@@ -478,12 +519,7 @@ class _SelectionScreenState extends State<SelectionScreen>
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
-                          emojis[item] ?? '🍴',
-                          style: const TextStyle(fontSize: 18),
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          _capitalize(item),
+                          Categories.label(item),
                           style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
@@ -504,7 +540,73 @@ class _SelectionScreenState extends State<SelectionScreen>
               }).toList(),
             ),
           ),
+
+          // Shown only while armed, so the consequence is explained at the
+          // moment it applies instead of cluttering every section.
+          if (isMustHave)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(Icons.lock_rounded,
+                      size: 13, color: AppTheme.primary),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'Dishes without your $title will be hidden, not just '
+                      'ranked lower.',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: AppTheme.primary,
+                        fontWeight: FontWeight.w600,
+                        height: 1.3,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
         ],
+      ),
+    );
+  }
+
+  /// Turns a soft preference into a deal-breaker. Compact on purpose — it
+  /// lives in a header row that already carries a title and a count.
+  Widget _buildMustHaveToggle(PreferenceCategory category, bool isOn) {
+    return GestureDetector(
+      onTap: () => _toggleMustHave(category),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+        decoration: BoxDecoration(
+          color: isOn ? AppTheme.primary : Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: isOn ? AppTheme.primary : AppTheme.divider,
+            width: 1.2,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              isOn ? Icons.lock_rounded : Icons.lock_open_rounded,
+              size: 12,
+              color: isOn ? Colors.white : AppTheme.textLight,
+            ),
+            const SizedBox(width: 4),
+            Text(
+              'Must have',
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                color: isOn ? Colors.white : AppTheme.textLight,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -520,33 +622,39 @@ class _SelectionScreenState extends State<SelectionScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(
-            children: [
-              Text('📋', style: TextStyle(fontSize: 18)),
-              SizedBox(width: 8),
-              Text(
-                'Your Preferences',
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                  color: AppTheme.textDark,
-                ),
-              ),
-            ],
+          const Text(
+            'Your Preferences',
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              color: AppTheme.textDark,
+            ),
           ),
           const SizedBox(height: 10),
-          if (_selectedIngredients.isNotEmpty)
-            _buildSummaryRow('🥩 Ingredient', _selectedIngredients.toList()),
-          if (_selectedDishTypes.isNotEmpty)
-            _buildSummaryRow('🍳 Style', _selectedDishTypes.toList()),
-          if (_selectedFlavors.isNotEmpty)
-            _buildSummaryRow('😋 Flavor', _selectedFlavors.toList()),
+          for (final category in PreferenceCategory.values)
+            if (_selectedIn(category).isNotEmpty)
+              _buildSummaryRow(
+                _summaryLabels[category]!,
+                _selectedIn(category).toList(),
+                isMustHave: _hard.contains(category),
+              ),
         ],
       ),
     );
   }
 
-  Widget _buildSummaryRow(String label, List<String> values) {
+  static const Map<PreferenceCategory, String> _summaryLabels = {
+    PreferenceCategory.ingredient: 'Ingredient',
+    PreferenceCategory.dishType: 'Style',
+    PreferenceCategory.flavor: 'Flavor',
+    PreferenceCategory.price: 'Price',
+  };
+
+  Widget _buildSummaryRow(
+    String label,
+    List<String> values, {
+    bool isMustHave = false,
+  }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
       child: Row(
@@ -554,13 +662,27 @@ class _SelectionScreenState extends State<SelectionScreen>
         children: [
           SizedBox(
             width: 110,
-            child: Text(
-              label,
-              style: const TextStyle(
-                fontSize: 12,
-                color: AppTheme.textLight,
-                fontWeight: FontWeight.w600,
-              ),
+            child: Row(
+              children: [
+                if (isMustHave) ...[
+                  const Icon(Icons.lock_rounded,
+                      size: 11, color: AppTheme.primary),
+                  const SizedBox(width: 4),
+                ],
+                Flexible(
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: isMustHave
+                          ? AppTheme.primary
+                          : AppTheme.textLight,
+                      fontWeight:
+                          isMustHave ? FontWeight.w700 : FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
           Expanded(
@@ -576,10 +698,10 @@ class _SelectionScreenState extends State<SelectionScreen>
                     color: AppTheme.primaryPale,
                     borderRadius: BorderRadius.circular(8),
                     border:
-                    Border.all(color: AppTheme.accentPink, width: 1),
+                    Border.all(color: AppTheme.accentSoft, width: 1),
                   ),
                   child: Text(
-                    _capitalize(v),
+                    Categories.label(v),
                     style: const TextStyle(
                       fontSize: 11,
                       color: AppTheme.primary,
@@ -595,7 +717,4 @@ class _SelectionScreenState extends State<SelectionScreen>
       ),
     );
   }
-
-  String _capitalize(String s) =>
-      s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
 }

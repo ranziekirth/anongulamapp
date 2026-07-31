@@ -1,6 +1,9 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../theme/app_theme.dart';
+import '../widgets/app_logo.dart';
+import 'login_screen.dart';
 import 'main_screen.dart';
 
 class SplashScreen extends StatefulWidget {
@@ -19,8 +22,6 @@ class _SplashScreenState extends State<SplashScreen>
   late Animation<double> _logoFade;
   late Animation<double> _logoScale;
   late Animation<double> _textFade;
-  late Animation<double> _textSlide;
-  late Animation<double> _pulse;
 
   @override
   void initState() {
@@ -39,7 +40,7 @@ class _SplashScreenState extends State<SplashScreen>
       CurvedAnimation(parent: _logoController, curve: Curves.elasticOut),
     );
 
-    // Text animation (delayed)
+    // Loading-dots fade-in (delayed, runs after the logo lands)
     _textController = AnimationController(
       duration: const Duration(milliseconds: 700),
       vsync: this,
@@ -47,18 +48,12 @@ class _SplashScreenState extends State<SplashScreen>
     _textFade = Tween<double>(begin: 0.0, end: 1.0).animate(
       CurvedAnimation(parent: _textController, curve: Curves.easeOut),
     );
-    _textSlide = Tween<double>(begin: 40.0, end: 0.0).animate(
-      CurvedAnimation(parent: _textController, curve: Curves.easeOut),
-    );
 
-    // Pulse animation for the loading dot
+    // Drives the staggered fade of the loading dots.
     _pulseController = AnimationController(
       duration: const Duration(milliseconds: 1000),
       vsync: this,
     )..repeat(reverse: true);
-    _pulse = Tween<double>(begin: 0.4, end: 1.0).animate(
-      CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
-    );
 
     // Sequence: logo → text → wait → navigate
     _logoController.forward().then((_) {
@@ -73,9 +68,13 @@ class _SplashScreenState extends State<SplashScreen>
   }
 
   void _navigateToMain() {
+    // Skip the login screen when a session is still active.
+    final hasSession =
+        Supabase.instance.client.auth.currentSession != null;
     Navigator.of(context).pushReplacement(
       PageRouteBuilder(
-        pageBuilder: (_, animation, __) => const MainScreen(),
+        pageBuilder: (_, animation, __) =>
+            hasSession ? const MainScreen() : const LoginScreen(),
         transitionsBuilder: (_, animation, __, child) {
           return FadeTransition(
             opacity: CurvedAnimation(parent: animation, curve: Curves.easeIn),
@@ -137,21 +136,7 @@ class _SplashScreenState extends State<SplashScreen>
                       ),
                     ),
 
-                    const SizedBox(height: 36),
-
-                    // ── App Name & Tagline ─────────────────────────
-                    AnimatedBuilder(
-                      animation: _textController,
-                      builder: (_, __) => FadeTransition(
-                        opacity: _textFade,
-                        child: Transform.translate(
-                          offset: Offset(0, _textSlide.value),
-                          child: _buildTextSection(),
-                        ),
-                      ),
-                    ),
-
-                    const SizedBox(height: 80),
+                    const SizedBox(height: 60),
 
                     // ── Loading Dots ───────────────────────────────
                     AnimatedBuilder(
@@ -172,126 +157,8 @@ class _SplashScreenState extends State<SplashScreen>
   }
 
   Widget _buildLogo() {
-    return Container(
-      width: 150,
-      height: 150,
-      decoration: BoxDecoration(
-        color: Colors.white,
-        shape: BoxShape.circle,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.2),
-            blurRadius: 40,
-            spreadRadius: 4,
-            offset: const Offset(0, 12),
-          ),
-          BoxShadow(
-            color: AppTheme.pinkGlow.withOpacity(0.4),
-            blurRadius: 60,
-            spreadRadius: -5,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          // Soft pink inner ring
-          Container(
-            width: 130,
-            height: 130,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: RadialGradient(
-                colors: [
-                  AppTheme.primaryPale,
-                  Colors.white,
-                ],
-              ),
-            ),
-          ),
-          const Text('🍽️', style: TextStyle(fontSize: 72)),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTextSection() {
-    return Column(
-      children: [
-        // App name
-        const Text(
-          'Anong Ulam',
-          style: TextStyle(
-            fontSize: 44,
-            fontWeight: FontWeight.w900,
-            color: Colors.white,
-            letterSpacing: 1.2,
-            shadows: [
-              Shadow(
-                color: Colors.black26,
-                blurRadius: 12,
-                offset: Offset(0, 4),
-              ),
-            ],
-          ),
-        ),
-
-        const SizedBox(height: 4),
-
-        // Decorative line
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              width: 40,
-              height: 2,
-              decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.5),
-                borderRadius: BorderRadius.circular(1),
-              ),
-            ),
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 12),
-              child: Text('✨', style: TextStyle(fontSize: 16)),
-            ),
-            Container(
-              width: 40,
-              height: 2,
-              decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.5),
-                borderRadius: BorderRadius.circular(1),
-              ),
-            ),
-          ],
-        ),
-
-        const SizedBox(height: 14),
-
-        // Tagline badge
-        Container(
-          padding:
-          const EdgeInsets.symmetric(horizontal: 22, vertical: 8),
-          decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.18),
-            borderRadius: BorderRadius.circular(30),
-            border: Border.all(
-              color: Colors.white.withOpacity(0.3),
-              width: 1,
-            ),
-          ),
-          child: const Text(
-            'Handa na ang ulam! 🤤',
-            style: TextStyle(
-              fontSize: 15,
-              color: Colors.white,
-              fontWeight: FontWeight.w600,
-              letterSpacing: 0.4,
-            ),
-          ),
-        ),
-      ],
-    );
+    // Bare logo — no backdrop disc, it sits straight on the gradient.
+    return const PulsingLogo(size: 190);
   }
 
   Widget _buildLoadingDots() {
